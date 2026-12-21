@@ -1,0 +1,73 @@
+# The Go quality gate, run from this repository.
+#
+# Everywhere else the organisation's "Go quality" ruleset runs go-quality.yml
+# from pme-kmu/github-workflows. This repository keeps its own copy so it can
+# be made public: GitHub does not let a public repository use a private
+# repository's workflows or actions. So the same steps, at the same pinned
+# versions, live in this file, with the shared golangci config copied beside
+# them. A repository
+# ruleset makes this job a required check on main.
+#
+# Keep it in step with the go-quality action when that changes.
+
+name: Go quality
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Go quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The module's own go directive (and toolchain line, if higher) decides
+      # the Go minor, and CI takes the newest patch of it, as the go-quality
+      # action does. go-version-file alone pins the exact directive: since a
+      # dependency moved it to "go 1.26.0", that installed 1.26.0 itself, and
+      # govulncheck failed on standard-library fixes already released.
+      - name: Resolve the Go version
+        id: go-version
+        run: |
+          set -euo pipefail
+          go_line=$(sed -n 's/^go \([0-9][0-9.]*\).*/\1/p' go.mod | head -1)
+          tc_line=$(sed -n 's/^toolchain go\([0-9][0-9.]*\).*/\1/p' go.mod | head -1)
+          [ -n "$go_line" ] || { echo "::error::No go directive in go.mod"; exit 1; }
+          minor() { printf '%s' "$1" | cut -d. -f1-2; }
+          want=$(minor "$go_line")
+          if [ -n "$tc_line" ]; then
+            want=$(printf '%s\n%s\n' "$want" "$(minor "$tc_line")" | sort -V | tail -1)
+          fi
+          echo "spec=${want}.x" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ steps.go-version.outputs.spec }}
+          check-latest: true
+
+      # Pinned: the vulnerability data is fetched from vuln.go.dev on every
+      # scan, so pinning the scanner costs no coverage.
+      - name: Vulnerability scan
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.6.0
+          govulncheck ./...
+
+      - name: Lint and formatting
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.2
+          args: --config=.golangci.yml
+
+      - name: Architecture lint
+        run: |
+          go install github.com/fe3dback/go-arch-lint@v1.16.0
+          "$(go env GOPATH)/bin/go-arch-lint" check --arch-file .go-arch-lint.yml --project-path "$PWD"
+
+      - name: Tests
+        run: go test -race -count=1 ./...
