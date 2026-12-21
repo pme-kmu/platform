@@ -2,6 +2,8 @@ module github.com/pme-kmu/platform
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	github.com/getsentry/sentry-go v0.47.0
 	go.uber.org/zap v1.28.0
@@ -11,9 +13,9 @@ require (
 
 require (
 	go.uber.org/multierr v1.10.0 // indirect
-	golang.org/x/net v0.60.0 // indirect
-	golang.org/x/sys v0.48.0 // indirect
-	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
